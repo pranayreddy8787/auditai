@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Local runtime databases, uploads, and RAG vector cache
+.auditiq-local-db/
+auditiq-ai/backend/.auditiq-local-db/
+uploads/
+auditiq-ai/backend/uploads/
+rag_store/
+auditiq-ai/ai-engine/rag_store/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
