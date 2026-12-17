@@ -6,12 +6,13 @@ import { api } from '../services/api';
 import { Button, PageHeader } from '../components/ui/Primitives';
 
 const SUGGESTED_PROMPTS = [
-  'What are our top five compliance risks?',
-  'Which findings have appeared more than once?',
-  'Are there any overdue remediation tasks?',
-  'Which evidence documents are missing?',
-  'What happened during the previous ISO 27001 audit?',
-  'Show all unresolved high-severity findings.',
+  'What happened in our previous audit?',
+  'Which controls failed repeatedly?',
+  'When was CTRL-001 last tested?',
+  'What findings were identified previously?',
+  'Are we repeating an earlier compliance issue?',
+  'What remediation actions were recommended?',
+  'Which controls need immediate attention?',
 ];
 
 export const CopilotPage: React.FC = () => {

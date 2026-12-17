@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { Audit, AuditProcedure, AuditWorkpaper } from '../models';
 import { authenticate, AuthRequest, requirePermission } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
-import { AUDIT_STATUSES, PERMISSIONS } from '../types/enums';
+import { PERMISSIONS, AUDIT_STATUSES } from '../types/enums';
 import { recordActivityLog } from '../utils/auditLogger';
+import { recallHindsightMemory } from '../services/aiBridge.service';
 
 const router = Router();
 router.use(authenticate);
@@ -135,7 +136,28 @@ router.post(
       ipAddress: req.ip,
     });
 
-    res.status(201).json({ audit });
+    // Recall related historical audit memories from Hindsight when new audit is initiated
+    const hindsightRecall = await recallHindsightMemory({
+      organizationId: req.user!.organizationId,
+      actorId: req.user!.userId,
+      actorName: req.user!.name,
+      actorRole: req.user!.role,
+      query: `${audit.title} ${audit.objectives} ${audit.scope}`,
+      auditCode: audit.auditCode,
+    });
+
+    if (hindsightRecall.recalled && hindsightRecall.count > 0) {
+      audit.timeline.push({
+        event: 'Hindsight Audit Memory Recalled',
+        details: `Recalled ${hindsightRecall.count} historical audit memory item(s) from bank ${hindsightRecall.bankId}.`,
+        actorId: req.user!.userId as any,
+        actorName: 'Hindsight Audit Memory',
+        timestamp: new Date(),
+      });
+      await audit.save();
+    }
+
+    res.status(201).json({ audit, hindsightRecall });
   })
 );
 

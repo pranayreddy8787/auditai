@@ -18,7 +18,10 @@ import { recordActivityLog } from '../utils/auditLogger';
 import {
   buildOrgContextSnapshot,
   callAIEngine,
+  getHindsightMemoryStatus,
   guardPromptPayload,
+  logHindsightOperations,
+  recallHindsightMemory,
 } from '../services/aiBridge.service';
 
 const router = Router();
@@ -176,10 +179,22 @@ router.post(
       }
     }
 
+    const hindsightOperations: Array<Record<string, any>> = aiRes.data?.hindsightOperations || [];
+    if (hindsightOperations.length > 0) {
+      await logHindsightOperations({
+        organizationId: orgId,
+        actorId: req.user!.userId,
+        actorName: req.user!.name,
+        actorRole: req.user!.role,
+        operations: hindsightOperations,
+      });
+    }
+
     res.json({
       agentRun,
       analysis: resultPayload,
       createdRecommendations,
+      hindsightOperations,
     });
   })
 );
@@ -426,7 +441,18 @@ router.post(
       createdBy: req.user!.userId,
     });
 
-    res.json({ agentRun, draftTasks: createdTasks, recommendation, plan });
+    const hindsightOps = aiRes.data?.hindsightOperations || [];
+    if (hindsightOps.length > 0) {
+      await logHindsightOperations({
+        organizationId: orgId,
+        actorId: req.user!.userId,
+        actorName: req.user!.name,
+        actorRole: req.user!.role,
+        operations: hindsightOps,
+      });
+    }
+
+    res.json({ agentRun, draftTasks: createdTasks, recommendation, plan, hindsightOperations: hindsightOps });
   })
 );
 
@@ -488,7 +514,18 @@ router.post(
       createdBy: req.user!.userId,
     });
 
-    res.json({ agentRun, analysis: result });
+    const hindsightOps = aiRes.data?.hindsightOperations || [];
+    if (hindsightOps.length > 0) {
+      await logHindsightOperations({
+        organizationId: orgId,
+        actorId: req.user!.userId,
+        actorName: req.user!.name,
+        actorRole: req.user!.role,
+        operations: hindsightOps,
+      });
+    }
+
+    res.json({ agentRun, analysis: result, hindsightOperations: hindsightOps });
   })
 );
 
@@ -773,6 +810,40 @@ router.post(
     });
 
     res.json({ recommendation: rec });
+  })
+);
+
+// 7. Hindsight Memory Status & Direct Recall Endpoints
+router.get(
+  '/memory/status',
+  requirePermission(PERMISSIONS.AI_RUN),
+  asyncHandler(async (_req, res) => {
+    const status = await getHindsightMemoryStatus();
+    res.json(status);
+  })
+);
+
+router.post(
+  '/memory/recall',
+  aiRateLimiter,
+  requirePermission(PERMISSIONS.AI_RUN),
+  asyncHandler(async (req: AuthRequest, res) => {
+    const schema = z.object({
+      query: z.string().min(2).max(1000),
+      controlCodes: z.array(z.string()).optional(),
+      auditCode: z.string().optional(),
+    });
+    const data = schema.parse(req.body);
+    const recalled = await recallHindsightMemory({
+      organizationId: req.user!.organizationId,
+      actorId: req.user!.userId,
+      actorName: req.user!.name,
+      actorRole: req.user!.role,
+      query: data.query,
+      controlCodes: data.controlCodes,
+      auditCode: data.auditCode,
+    });
+    res.json(recalled);
   })
 );
 

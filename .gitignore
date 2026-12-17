@@ -8,6 +8,7 @@ venv/
 # Build outputs
 dist/
 build/
+.vite/
 *.tsbuildinfo
 
 # Environment & secrets

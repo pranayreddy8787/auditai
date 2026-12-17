@@ -14,6 +14,7 @@ import {
   Risk,
 } from '../models';
 import { detectPromptInjection, redactSensitivePII, sanitizeTextForAI } from '../utils/security';
+import { recordActivityLog } from '../utils/auditLogger';
 
 export interface OrgContextSnapshot {
   organizationName: string;
@@ -214,4 +215,132 @@ export function guardPromptPayload(text: string): {
     injectionDetected: check.flagged,
     reason: check.matchedPattern,
   };
+}
+
+export async function getHindsightMemoryStatus(): Promise<Record<string, unknown>> {
+  try {
+    const resp = await axios.get(`${env.aiEngineUrl}/memory/status`, {
+      headers: { 'X-AuditIQ-Secret': env.aiEngineSharedSecret },
+      timeout: 5000,
+    });
+    return resp.data;
+  } catch (err: any) {
+    return {
+      status: 'ai_engine_unreachable',
+      configured: false,
+      error: err?.message || 'Python AI Engine unreachable',
+    };
+  }
+}
+
+export async function logHindsightOperations(params: {
+  organizationId: string;
+  actorId?: string;
+  actorName: string;
+  actorRole: string;
+  operations: Array<Record<string, any>>;
+}) {
+  for (const op of params.operations || []) {
+    const opName = String(op.operation || 'memory').toUpperCase();
+    const status = String(op.hindsightStatus || 'unknown');
+    console.info(
+      `[HINDSIGHT ${opName}] org=${params.organizationId} bank=${op.bankId || 'n/a'} status=${status} doc=${op.documentId || 'n/a'} count=${op.count ?? op.itemsCount ?? 0}`
+    );
+    await recordActivityLog({
+      organizationId: params.organizationId,
+      actorId: params.actorId,
+      actorName: params.actorName,
+      actorRole: params.actorRole,
+      action: `HINDSIGHT_${opName}`,
+      entityType: 'HindsightMemory',
+      entityId: op.bankId ? String(op.bankId) : undefined,
+      entityCode: op.documentId ? String(op.documentId) : undefined,
+      details: `Hindsight ${opName.toLowerCase()} (status: ${status}, bank: ${op.bankId || 'n/a'}${
+        op.count !== undefined ? `, recalled: ${op.count}` : ''
+      }${op.itemsCount !== undefined ? `, items: ${op.itemsCount}` : ''}${
+        op.error ? `, note: ${op.error}` : ''
+      }).`,
+      metadata: op,
+    });
+  }
+}
+
+export async function retainHindsightMemory(params: {
+  organizationId: string;
+  actorId?: string;
+  actorName: string;
+  actorRole: string;
+  category: string;
+  content: string;
+  recordCode?: string;
+  controlCode?: string;
+  auditCode?: string;
+  timestamp?: string;
+  metadata?: Record<string, string>;
+}): Promise<Record<string, any>> {
+  const aiRes = await callAIEngine('/memory/retain', {
+    organizationId: params.organizationId,
+    category: params.category,
+    content: params.content,
+    recordCode: params.recordCode,
+    controlCode: params.controlCode,
+    auditCode: params.auditCode,
+    timestamp: params.timestamp,
+    metadata: params.metadata || {},
+  });
+
+  const op = aiRes.ok && aiRes.data
+    ? aiRes.data
+    : {
+        operation: 'retain',
+        retained: false,
+        hindsightStatus: 'ai_engine_unreachable',
+        documentId: params.recordCode,
+        error: aiRes.error || 'AI Engine unreachable',
+      };
+
+  await logHindsightOperations({
+    organizationId: params.organizationId,
+    actorId: params.actorId,
+    actorName: params.actorName,
+    actorRole: params.actorRole,
+    operations: [op],
+  });
+  return op;
+}
+
+export async function recallHindsightMemory(params: {
+  organizationId: string;
+  actorId?: string;
+  actorName: string;
+  actorRole: string;
+  query: string;
+  controlCodes?: string[];
+  auditCode?: string;
+}): Promise<Record<string, any>> {
+  const aiRes = await callAIEngine('/memory/recall', {
+    organizationId: params.organizationId,
+    query: params.query,
+    controlCodes: params.controlCodes || [],
+    auditCode: params.auditCode,
+  });
+
+  const op = aiRes.ok && aiRes.data
+    ? aiRes.data
+    : {
+        operation: 'recall',
+        recalled: false,
+        hindsightStatus: 'ai_engine_unreachable',
+        results: [],
+        error: aiRes.error || 'AI Engine unreachable',
+      };
+
+  await logHindsightOperations({
+    organizationId: params.organizationId,
+    actorId: params.actorId,
+    actorName: params.actorName,
+    actorRole: params.actorRole,
+    operations: [{ ...op, results: undefined }],
+  });
+  return op;
 }

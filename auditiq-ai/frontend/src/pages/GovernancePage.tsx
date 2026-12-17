@@ -1,6 +1,6 @@
 import React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Lock, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, Database, Lock, ShieldCheck, XCircle } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { Button, ErrorState, LoadingState, PageHeader, StatusBadge } from '../components/ui/Primitives';
@@ -64,6 +64,52 @@ export const GovernancePage: React.FC = () => {
               <span>{rule}</span>
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Hindsight Persistent Memory Activity Panel */}
+      <div className="enterprise-card p-4 mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="text-sm font-semibold flex items-center gap-2">
+            <Database className="w-4 h-4 text-[#243B64]" /> Hindsight Persistent Audit Memory
+          </h2>
+          <StatusBadge
+            value={
+              data.hindsightStatus?.status === 'available'
+                ? 'Effective'
+                : data.hindsightStatus?.status === 'not_configured'
+                  ? 'Pending Review'
+                  : 'Ineffective'
+            }
+          />
+        </div>
+        <div className="text-xs text-[var(--color-secondary)] mb-3">
+          Status: <strong>{data.hindsightStatus?.status || 'unknown'}</strong>
+          {data.hindsightStatus?.baseUrl && ` · Endpoint: ${data.hindsightStatus.baseUrl}`}
+          {data.hindsightStatus?.message && ` · ${data.hindsightStatus.message}`}
+          {data.hindsightStatus?.error && ` · Error: ${data.hindsightStatus.error}`}
+        </div>
+        <div className="space-y-1.5 max-h-48 overflow-y-auto">
+          {(data.hindsightLogs || []).length === 0 ? (
+            <p className="text-xs text-[var(--color-secondary)]">
+              No Hindsight retain/recall operations logged yet. Upload a report, record a control test, or run Audit Memory to trace operations.
+            </p>
+          ) : (
+            (data.hindsightLogs || []).map((hl: any) => (
+              <div
+                key={hl._id}
+                className="p-2 rounded border border-[var(--color-border)] text-xs flex items-center justify-between gap-3"
+              >
+                <div>
+                  <span className="font-semibold text-[#243B64] dark:text-blue-300">{hl.action}</span>{' '}
+                  <span className="text-[var(--color-secondary)]">— {hl.details}</span>
+                </div>
+                <span className="text-[11px] text-[var(--color-secondary)] shrink-0">
+                  {new Date(hl.createdAt).toLocaleString()}
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

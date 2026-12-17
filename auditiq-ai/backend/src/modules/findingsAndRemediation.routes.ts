@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { Finding, RemediationTask } from '../models';
+import { Finding, RemediationTask, Control } from '../models';
 import { authenticate, AuthRequest, requirePermission } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { FINDING_SEVERITIES, PERMISSIONS, REMEDIATION_STATUSES } from '../types/enums';
 import { recordActivityLog } from '../utils/auditLogger';
+import { retainHindsightMemory } from '../services/aiBridge.service';
 
 const router = Router();
 router.use(authenticate);
@@ -158,7 +159,30 @@ router.post(
       ipAddress: req.ip,
     });
 
-    res.status(201).json({ finding });
+    const ctrlDoc = finding.controlId
+      ? await Control.findById(finding.controlId).select('controlCode')
+      : null;
+    const hindsightOp = await retainHindsightMemory({
+      organizationId: orgId,
+      actorId: req.user!.userId,
+      actorName: req.user!.name,
+      actorRole: req.user!.role,
+      category: 'audit_finding',
+      content: `Finding ${finding.findingCode} (${finding.severity}${
+        isRecurring ? ', RECURRING' : ''
+      }): ${finding.title}. Control: ${ctrlDoc?.controlCode || 'N/A'}. Root Cause: ${
+        finding.rootCause
+      }. Corrective Action: ${finding.correctiveAction}`,
+      recordCode: finding.findingCode,
+      controlCode: ctrlDoc?.controlCode,
+      metadata: {
+        severity: finding.severity,
+        remediationStatus: finding.remediationStatus,
+        isRecurring: String(isRecurring),
+      },
+    });
+
+    res.status(201).json({ finding, hindsightOperation: hindsightOp });
   })
 );
 
@@ -188,6 +212,21 @@ router.post(
       entityCode: finding.findingCode,
       details: `Human approver ${req.user!.name} approved finding ${finding.findingCode}.`,
       ipAddress: req.ip,
+    });
+
+    const ctrlDoc = finding.controlId
+      ? await Control.findById(finding.controlId).select('controlCode')
+      : null;
+    await retainHindsightMemory({
+      organizationId: req.user!.organizationId,
+      actorId: req.user!.userId,
+      actorName: req.user!.name,
+      actorRole: req.user!.role,
+      category: 'audit_finding',
+      content: `Finding ${finding.findingCode} (${finding.severity}): ${finding.title} approved by ${req.user!.name}. Status: ${finding.remediationStatus}.`,
+      recordCode: finding.findingCode,
+      controlCode: ctrlDoc?.controlCode,
+      metadata: { approvalStatus: 'Approved', remediationStatus: finding.remediationStatus },
     });
 
     res.json({ finding });
@@ -234,6 +273,21 @@ router.post(
       entityCode: finding.findingCode,
       details: `Reassessed finding ${finding.findingCode} -> '${data.remediationStatus}'.`,
       ipAddress: req.ip,
+    });
+
+    const ctrlDoc = finding.controlId
+      ? await Control.findById(finding.controlId).select('controlCode')
+      : null;
+    await retainHindsightMemory({
+      organizationId: req.user!.organizationId,
+      actorId: req.user!.userId,
+      actorName: req.user!.name,
+      actorRole: req.user!.role,
+      category: 'audit_finding',
+      content: `Finding ${finding.findingCode} reassessed by ${req.user!.name} to status '${data.remediationStatus}'. Notes: ${data.notes}`,
+      recordCode: finding.findingCode,
+      controlCode: ctrlDoc?.controlCode,
+      metadata: { remediationStatus: data.remediationStatus },
     });
 
     res.json({ finding });
@@ -360,7 +414,21 @@ router.patch(
       ipAddress: req.ip,
     });
 
-    res.json({ task });
+    const hindsightOp =
+      task.status === 'Resolved' || task.status === 'Overdue'
+        ? await retainHindsightMemory({
+            organizationId: req.user!.organizationId,
+            actorId: req.user!.userId,
+            actorName: req.user!.name,
+            actorRole: req.user!.role,
+            category: 'remediation_outcome',
+            content: `Remediation task ${task.taskCode} (${task.title}) updated to '${task.status}' by ${req.user!.name}. ${task.completionNotes || ''}`,
+            recordCode: task.taskCode,
+            metadata: { status: task.status },
+          })
+        : undefined;
+
+    res.json({ task, hindsightOperation: hindsightOp });
   })
 );
 
@@ -399,7 +467,21 @@ router.post(
       ipAddress: req.ip,
     });
 
-    res.json({ task });
+    const hindsightOp = await retainHindsightMemory({
+      organizationId: req.user!.organizationId,
+      actorId: req.user!.userId,
+      actorName: req.user!.name,
+      actorRole: req.user!.role,
+      category: 'remediation_outcome',
+      content: `Remediation task ${task.taskCode} (${task.title}) was ${decision.toLowerCase()} by ${req.user!.name}. Current status: ${task.status}.`,
+      recordCode: task.taskCode,
+      metadata: {
+        decision,
+        status: task.status,
+      },
+    });
+
+    res.json({ task, hindsightOperation: hindsightOp });
   })
 );
 

@@ -5,6 +5,7 @@ import { authenticate, AuthRequest, requirePermission } from '../middleware/auth
 import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { PERMISSIONS, RISK_CATEGORIES } from '../types/enums';
 import { recordActivityLog } from '../utils/auditLogger';
+import { retainHindsightMemory } from '../services/aiBridge.service';
 
 const router = Router();
 router.use(authenticate);
@@ -223,7 +224,21 @@ router.post(
       ipAddress: req.ip,
     });
 
-    res.json({ risk, assessment });
+    const hindsightOp = await retainHindsightMemory({
+      organizationId: req.user!.organizationId,
+      actorId: req.user!.userId,
+      actorName: req.user!.name,
+      actorRole: req.user!.role,
+      category: 'risk_assessment',
+      content: `Risk ${risk.riskCode} (${risk.title}, ${risk.category}) assessed by ${req.user!.name}. Inherent score: ${risk.inherentScore}/25, Residual score: ${risk.residualScore}/25 (${risk.riskLevel}). Rationale: ${data.rationale}`,
+      recordCode: risk.riskCode,
+      metadata: {
+        riskLevel: risk.riskLevel,
+        residualScore: String(risk.residualScore),
+      },
+    });
+
+    res.json({ risk, assessment, hindsightOperation: hindsightOp });
   })
 );
 

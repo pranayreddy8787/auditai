@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List
+
+from app.memory.audit_memory_store import recall_for_audit_context
 from app.schemas.contracts import RiskDetectionRequest
 from app.services.gemini_client import generate_with_gemini, is_gemini_configured
 
 
-def run_risk_detection(req: RiskDetectionRequest) -> Dict[str, Any]:
+async def run_risk_detection(req: RiskDetectionRequest) -> Dict[str, Any]:
     snapshot = req.snapshot
     controls = snapshot.get("controls", [])
     findings = snapshot.get("findings", [])
@@ -12,17 +14,30 @@ def run_risk_detection(req: RiskDetectionRequest) -> Dict[str, Any]:
     evidence = snapshot.get("evidence", [])
     now = datetime.now(timezone.utc)
 
+    # Recall historical risk assessments & recurring failure memories from Hindsight
+    hindsight_recall = await recall_for_audit_context(
+        organization_id=req.organizationId,
+        query="Recurring control failures, high risk assessments, and unresolved remediation exposures",
+    )
+    recalled_memories = hindsight_recall.get("results", [])
+    hindsight_ops = [{k: v for k, v in hindsight_recall.items() if k != "results"}]
+
     recommendations: List[Dict[str, Any]] = []
 
     recurring = [f for f in findings if f.get("isRecurring")]
     if recurring:
+        hindsight_note = (
+            f" Corroborated by {len(recalled_memories)} recalled Hindsight memory record(s)."
+            if recalled_memories
+            else ""
+        )
         recommendations.append(
             {
                 "title": f"Recurring Control Failure Pattern ({len(recurring)} Findings)",
                 "riskLevel": "Critical",
                 "reasoning": (
-                    f"Persistent Audit Memory shows findings {', '.join(f.get('code', '') for f in recurring)} "
-                    f"re-emerged after prior closure, indicating systemic remediation gaps."
+                    f"Audit Memory shows findings {', '.join(f.get('code', '') for f in recurring)} "
+                    f"re-emerged after prior closure, indicating systemic remediation gaps.{hindsight_note}"
                 ),
                 "supportingRecords": [
                     {
@@ -120,4 +135,9 @@ def run_risk_detection(req: RiskDetectionRequest) -> Dict[str, Any]:
             mode = "gemini_live"
             recommendations[0]["reasoning"] = f"{recommendations[0]['reasoning']} | AI Synthesis: {llm_out}"
 
-    return {"mode": mode, "recommendations": recommendations}
+    return {
+        "mode": mode,
+        "recommendations": recommendations,
+        "recalledMemories": recalled_memories,
+        "hindsightOperations": hindsight_ops,
+    }

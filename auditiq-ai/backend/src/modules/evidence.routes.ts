@@ -10,7 +10,8 @@ import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { PERMISSIONS } from '../types/enums';
 import { recordActivityLog } from '../utils/auditLogger';
 import { sha256Buffer, validateEvidenceFile } from '../utils/security';
-import { callAIEngine, guardPromptPayload } from '../services/aiBridge.service';
+import { callAIEngine, guardPromptPayload, logHindsightOperations } from '../services/aiBridge.service';
+import { Audit } from '../models';
 
 if (!fs.existsSync(env.uploadDir)) {
   fs.mkdirSync(env.uploadDir, { recursive: true });
@@ -165,14 +166,27 @@ router.post(
     let aiEvaluation: Record<string, unknown> | undefined = undefined;
     let extractedRecords: Record<string, unknown> | undefined = undefined;
 
+    let hindsightOperations: Array<Record<string, any>> = [];
     if (runDocAI) {
       const started = Date.now();
+      const [linkedControls, linkedAudit] = await Promise.all([
+        controlIds.length
+          ? Control.find({ _id: { $in: controlIds }, organizationId: orgId }).select('controlCode')
+          : Promise.resolve([]),
+        body.auditId
+          ? Audit.findOne({ _id: body.auditId, organizationId: orgId }).select('auditCode')
+          : Promise.resolve(null),
+      ]);
+
       const aiRes = await callAIEngine('/agents/document-intelligence', {
         organizationId: orgId,
         fileName: req.file.originalname,
         mimeType: req.file.mimetype,
         fileBase64: req.file.buffer.toString('base64'),
+        evidenceCode,
+        auditCode: linkedAudit?.auditCode || undefined,
         requestedControlIds: controlIds,
+        requestedControlCodes: linkedControls.map((c) => c.controlCode),
         isHistoricalAuditReport,
       });
 
@@ -180,6 +194,16 @@ router.post(
         extractedText = aiRes.data.extractedText || '';
         extractedMetadata = aiRes.data.metadata || {};
         extractedRecords = aiRes.data.extractedJson;
+        hindsightOperations = aiRes.data.hindsightOperations || [];
+        if (hindsightOperations.length > 0) {
+          await logHindsightOperations({
+            organizationId: orgId,
+            actorId: req.user!.userId,
+            actorName: req.user!.name,
+            actorRole: req.user!.role,
+            operations: hindsightOperations,
+          });
+        }
         aiEvaluation = {
           relevant: aiRes.data.evaluation?.relevant ?? true,
           sufficient: aiRes.data.evaluation?.sufficient ?? false,
@@ -368,6 +392,7 @@ router.post(
       evidence,
       extractedRecords,
       persistedExtractedFindings,
+      hindsightOperations,
     });
   })
 );

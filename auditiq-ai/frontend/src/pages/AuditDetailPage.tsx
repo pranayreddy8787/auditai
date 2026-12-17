@@ -136,6 +136,35 @@ export const AuditDetailPage: React.FC = () => {
               </p>
             </div>
           ))}
+          {(memoryResult.analysis?.recalledMemories || []).length > 0 && (
+            <div className="mt-3 pt-3 border-t border-[var(--color-border)] space-y-1.5">
+              <div className="text-xs font-semibold">
+                Hindsight Recalled Historical Memories ({memoryResult.analysis.recalledMemories.length})
+              </div>
+              {memoryResult.analysis.recalledMemories.map((rm: any, ri: number) => (
+                <div
+                  key={ri}
+                  className="p-2 bg-[var(--color-surface)] rounded border border-[var(--color-border)] text-xs"
+                >
+                  <span className="font-semibold text-[#243B64]">
+                    [{rm.documentId || rm.type || 'Memory'}]
+                  </span>{' '}
+                  {rm.text}
+                </div>
+              ))}
+            </div>
+          )}
+          {(memoryResult.hindsightOperations || []).length > 0 && (
+            <div className="mt-2 text-[11px] text-[var(--color-secondary)]">
+              Hindsight Trace:{' '}
+              {memoryResult.hindsightOperations
+                .map(
+                  (op: any) =>
+                    `${op.operation}(status=${op.hindsightStatus}, bank=${op.bankId || 'n/a'})`
+                )
+                .join(' · ')}
+            </div>
+          )}
         </div>
       )}
 

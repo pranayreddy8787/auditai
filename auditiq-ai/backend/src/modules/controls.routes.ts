@@ -5,6 +5,7 @@ import { authenticate, AuthRequest, requirePermission } from '../middleware/auth
 import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { CONTROL_STATUSES, PERMISSIONS } from '../types/enums';
 import { recordActivityLog } from '../utils/auditLogger';
+import { retainHindsightMemory } from '../services/aiBridge.service';
 
 const router = Router();
 router.use(authenticate);
@@ -197,7 +198,24 @@ router.post(
       ipAddress: req.ip,
     });
 
-    res.status(201).json({ test, control });
+    const hindsightOp = await retainHindsightMemory({
+      organizationId: req.user!.organizationId,
+      actorId: req.user!.userId,
+      actorName: req.user!.name,
+      actorRole: req.user!.role,
+      category: 'control_test_result',
+      content: `Control ${control.controlCode} (${control.name}) tested for period ${data.testingPeriod} by ${req.user!.name}. Result: ${data.result}. Exceptions: ${data.exceptionsFound}/${data.sampleSize}. Notes: ${data.notes}`,
+      recordCode: `${control.controlCode}-TEST-${testedAt.toISOString().slice(0, 10)}`,
+      controlCode: control.controlCode,
+      timestamp: testedAt.toISOString(),
+      metadata: {
+        result: data.result,
+        exceptionsFound: String(data.exceptionsFound),
+        testingPeriod: data.testingPeriod,
+      },
+    });
+
+    res.status(201).json({ test, control, hindsightOperation: hindsightOp });
   })
 );
 

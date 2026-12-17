@@ -7,7 +7,10 @@ class DocumentIntelligenceRequest(BaseModel):
     fileName: str
     mimeType: str = "application/octet-stream"
     fileBase64: str
+    evidenceCode: Optional[str] = None
+    auditCode: Optional[str] = None
     requestedControlIds: List[str] = Field(default_factory=list)
+    requestedControlCodes: List[str] = Field(default_factory=list)
     isHistoricalAuditReport: bool = False
 
 
@@ -42,3 +45,22 @@ class CopilotChatRequest(BaseModel):
     userRole: str
     message: str
     snapshot: Dict[str, Any] = Field(default_factory=dict)
+
+
+class MemoryRetainRequest(BaseModel):
+    organizationId: str
+    category: str
+    content: str
+    recordCode: Optional[str] = None
+    controlCode: Optional[str] = None
+    auditCode: Optional[str] = None
+    timestamp: Optional[str] = None
+    metadata: Dict[str, str] = Field(default_factory=dict)
+
+
+class MemoryRecallRequest(BaseModel):
+    organizationId: str
+    query: str
+    controlCodes: List[str] = Field(default_factory=list)
+    auditCode: Optional[str] = None
+    maxTokens: int = 4096
