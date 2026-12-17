@@ -11,5 +11,6 @@ httpx>=0.28.0
 python-dotenv>=1.0.1
 google-genai>=1.0.0
 langchain-core>=0.3.0
-chromadb>=0.6.0
-pytesseract>=0.3.13
+# Optional heavy dependencies (vector_store.py and extractor.py auto-fallback cleanly without them):
+# chromadb>=0.6.0
+# pytesseract>=0.3.13

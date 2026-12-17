@@ -2,7 +2,9 @@ services:
   - type: web
     name: auditiq-ai-engine
     runtime: python
+    plan: free
     rootDir: auditiq-ai/ai-engine
+    healthCheckPath: /health
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
@@ -16,8 +18,10 @@ services:
   - type: web
     name: auditiq-backend
     runtime: node
+    plan: free
     rootDir: auditiq-ai/backend
-    buildCommand: npm install && npm run build
+    healthCheckPath: /health
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     envVars:
       - key: NODE_ENV
@@ -34,7 +38,7 @@ services:
         fromService:
           type: web
           name: auditiq-ai-engine
-          property: url
+          property: hostport
       - key: AI_ENGINE_SHARED_SECRET
         fromService:
           type: web
@@ -61,7 +65,7 @@ services:
     name: auditiq-frontend
     runtime: static
     rootDir: auditiq-ai/frontend
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --include=dev && npm run build
     staticPublishPath: dist
     routes:
       - type: rewrite

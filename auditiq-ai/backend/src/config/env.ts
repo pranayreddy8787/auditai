@@ -27,7 +27,10 @@ export const env = {
   smtpUser: process.env.SMTP_USER || '',
   smtpPass: process.env.SMTP_PASS || '',
   smtpFrom: process.env.SMTP_FROM || 'AUDITIQ AI <no-reply@auditiq.ai>',
-  aiEngineUrl: process.env.AI_ENGINE_URL || 'http://127.0.0.1:8000',
+  aiEngineUrl: (() => {
+    const raw = process.env.AI_ENGINE_URL || 'http://127.0.0.1:8000';
+    return raw.startsWith('http://') || raw.startsWith('https://') ? raw : `http://${raw}`;
+  })(),
   aiEngineSharedSecret:
     process.env.AI_ENGINE_SHARED_SECRET || 'auditiq-internal-ai-bridge-secret',
   geminiApiKey: process.env.GEMINI_API_KEY || '',

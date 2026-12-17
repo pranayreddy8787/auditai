@@ -123,17 +123,19 @@ function issueTokens(userId: string, orgId: string | null | undefined, role: str
 function setAuthCookies(res: Response, refreshToken: string, maxAgeMs: number): string {
   const csrfToken = crypto.randomBytes(24).toString('hex');
   const isProd = env.nodeEnv === 'production';
+  const sameSiteMode: 'none' | 'lax' =
+    isProd && env.frontendUrl.startsWith('https://') ? 'none' : 'lax';
 
   res.cookie('auditiq_refresh_token', refreshToken, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: sameSiteMode,
     secure: isProd,
     maxAge: maxAgeMs,
     path: '/api/v1/auth',
   });
   res.cookie('auditiq_csrf_token', csrfToken, {
     httpOnly: false,
-    sameSite: 'lax',
+    sameSite: sameSiteMode,
     secure: isProd,
     maxAge: maxAgeMs,
     path: '/',
@@ -142,8 +144,19 @@ function setAuthCookies(res: Response, refreshToken: string, maxAgeMs: number): 
 }
 
 function clearAuthCookies(res: Response): void {
-  res.clearCookie('auditiq_refresh_token', { path: '/api/v1/auth' });
-  res.clearCookie('auditiq_csrf_token', { path: '/' });
+  const isProd = env.nodeEnv === 'production';
+  const sameSiteMode: 'none' | 'lax' =
+    isProd && env.frontendUrl.startsWith('https://') ? 'none' : 'lax';
+  res.clearCookie('auditiq_refresh_token', {
+    path: '/api/v1/auth',
+    sameSite: sameSiteMode,
+    secure: isProd,
+  });
+  res.clearCookie('auditiq_csrf_token', {
+    path: '/',
+    sameSite: sameSiteMode,
+    secure: isProd,
+  });
 }
 
 async function buildUserSessionResponse(user: IUser) {
